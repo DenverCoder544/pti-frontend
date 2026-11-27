@@ -1,12 +1,15 @@
-import './Flyout.js';
 import React from 'react';
 import { styled } from 'styled-components';
-import { NavigationAdapter } from 'oskari-ui/util/NavigationAdapter';
 import { showFlyout } from 'oskari-ui/components/window';
 import { InspireView } from './view/InspireView';
+import { MenuItem } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItem';
+import { MenuItemActivationResult } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItemActivationResult';
 
 const MENU_ITEM_ID = 'inspire-item';
 const FLYOUT_ID = 'Inspire';
+const MAIN_NAVIGATION_SERVICE = 'Oskari.mapframework.bundle.mainnavigation.service.MainNavigationService';
+const ATTACH = 'attach';
+const CLOSE = 'close';
 const FlyoutPadding = styled('div')`
     margin: 0;
     padding: 1.5em 1.5em 1.5em 1.75em;
@@ -15,22 +18,12 @@ const FlyoutPadding = styled('div')`
 
 Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
     function () {
-        this.plugins = {};
-        this.defaultConf.flyoutClazz = 'Oskari.inspire.Flyout';
         this.defaultConf.name = 'inspire';
         this.loc = Oskari.getMsg.bind(null, 'inspire');
         this.inspireView = null;
         this.mainNavigationControls = null;
-        this.navigation = new NavigationAdapter(this, {
-            createMenuItem: (navigation) => this.createMenuItem(navigation),
-            onStart: () => {
-                this.inspireView = new InspireView(this);
-            },
-            onStop: () => {
-                this.closeMainNavigationFlyout();
-                this.inspireView = null;
-            }
-        });
+        this.mainNavigationService = null;
+        this.menuItem = null;
     },
     {
         __name: 'inspire',
@@ -42,20 +35,12 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
             if (conf.stateful === true) {
                 sandbox.registerAsStateful(this.mediator.bundleId, this);
             }
-            this.navigation.start();
+            this.startMainNavigation();
             this.afterStart(sandbox);
         },
-        /**
-        * @method afterStart
-        */
-        afterStart: function () {
-            if (!this.navigation.service) {
-                this.createUi();
-            }
-        },
         stop: function () {
-            const result = this.navigation.stop();
-            if (this.navigation.service) {
+            const result = this.stopMainNavigation();
+            if (result !== MenuItemActivationResult.OK) {
                 return result;
             }
             const sandbox = this.sandbox;
@@ -70,10 +55,31 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
         getTitle: function () {
             return this.loc('tile.title');
         },
-        createUi: function () {
-            this.plugins['Oskari.userinterface.Flyout'].createContent();
+        startMainNavigation: function () {
+            this.mainNavigationService = this.getSandbox().getService(MAIN_NAVIGATION_SERVICE);
+            if (!this.mainNavigationService) {
+                Oskari.log(this.getName()).warn('MainNavigationService not found, bundle is not added to navigation');
+                return;
+            }
+            this.inspireView = new InspireView(this);
+            this.menuItem = this.createMenuItem();
+            this.mainNavigationService.addMenuItem(this.menuItem);
         },
-        createMenuItem: function ({ MenuItem, MenuItemActivationResult }) {
+        stopMainNavigation: function () {
+            if (!this.mainNavigationService) {
+                return MenuItemActivationResult.OK;
+            }
+            const result = this.mainNavigationService.removeMenuItem(this.menuItem.getMenuItemId());
+            if (result !== MenuItemActivationResult.OK) {
+                return result;
+            }
+            this.closeMainNavigationFlyout();
+            this.inspireView = null;
+            this.menuItem = null;
+            this.mainNavigationService = null;
+            return result;
+        },
+        createMenuItem: function () {
             const menuItem = new MenuItem({
                 id: MENU_ITEM_ID,
                 sortOrder: 51,
@@ -100,17 +106,22 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
                 }
                 this.mainNavigationControls = null;
                 onClose();
+                this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
             }, { id: FLYOUT_ID });
             if (!controls) {
                 return false;
             }
             this.mainNavigationControls = controls;
+            this.mainNavigationService.notifyLegacyFlyoutState(this, ATTACH);
             return true;
         },
         closeMainNavigationFlyout: function () {
             const controls = this.mainNavigationControls;
             this.mainNavigationControls = null;
             controls?.close();
+            if (controls) {
+                this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
+            }
         },
         getPaddedFlyoutContent: function () {
             return (

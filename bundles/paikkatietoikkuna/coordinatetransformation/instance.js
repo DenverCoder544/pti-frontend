@@ -1,14 +1,17 @@
 import React from 'react';
-import { NavigationAdapter } from 'oskari-ui/util/NavigationAdapter';
 import { showFlyout } from 'oskari-ui/components/window';
 import { styled } from 'styled-components';
-import './Flyout.js';
 import { MAP, ID_PREFIX } from './constants';
 import { coordinateToMarker } from './helper';
 import { ViewHandler } from './handler/ViewHandler';
 import { FlyoutView } from './view/FlyoutContent';
+import { MenuItem } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItem';
+import { MenuItemActivationResult } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItemActivationResult';
 
 const FLYOUT_ID = 'CoordinateTransformation';
+const MAIN_NAVIGATION_SERVICE = 'Oskari.mapframework.bundle.mainnavigation.service.MainNavigationService';
+const ATTACH = 'attach';
+const CLOSE = 'close';
 const FlyoutPadding = styled('div')`
     margin: 0;
     padding: 1.5em 1.5em 1.5em 1.75em;
@@ -17,7 +20,6 @@ const FlyoutPadding = styled('div')`
 Oskari.clazz.define('Oskari.coordinatetransformation.instance',
     function () {
         this.defaultConf.name = 'coordinatetransformation';
-        this.defaultConf.flyoutClazz = 'Oskari.coordinatetransformation.Flyout';
         this.loc = Oskari.getMsg.bind(null, 'coordinatetransformation');
         this.mapSelection = null;
         this.tempCoords = []; // {id, x, y, ?label?}
@@ -25,24 +27,12 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
         this.handler = null;
         this.keepStateOnClose = false;
         this.mainNavigationControls = null;
-        this.navigation = new NavigationAdapter(this, {
-            createMenuItem: (navigation) => this.createMenuItem(navigation),
-            onStart: () => {
-                this.handler = new ViewHandler(this, this.loc, this.getConfiguration());
-                this.handler.addStateListener(() => this.updateMainNavigationFlyout());
-            },
-            onStop: () => {
-                this.closeMainNavigationFlyout();
-                this.handler = null;
-            }
-        });
+        this.mainNavigationService = null;
+        this.menuItem = null;
     }, {
         __name: 'coordinatetransformation',
         getName: function () {
             return this.__name;
-        },
-        getFlyout: function () {
-            return this.plugins['Oskari.userinterface.Flyout'];
         },
         start: function () {
             const conf = this.getConfiguration();
@@ -52,11 +42,11 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             if (conf.stateful === true) {
                 sandbox.registerAsStateful(this.mediator.bundleId, this);
             }
-            this.navigation.start();
+            this.startMainNavigation();
             this.afterStart(sandbox);
         },
         afterStart: function (sandbox) {
-            if (!this.navigation.service) {
+            if (!this.mainNavigationService) {
                 return;
             }
             Object.keys(this.eventHandlers)
@@ -64,9 +54,9 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
         },
         stop: function () {
             const sandbox = this.sandbox;
-            const usingMainNavigation = !!this.navigation.service;
-            const result = this.navigation.stop();
-            if (this.navigation.service) {
+            const usingMainNavigation = !!this.mainNavigationService;
+            const result = this.stopMainNavigation();
+            if (result !== MenuItemActivationResult.OK) {
                 return result;
             }
             if (usingMainNavigation) {
@@ -78,7 +68,32 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             this.sandbox = null;
             this.started = false;
         },
-        createMenuItem: function ({ MenuItem, MenuItemActivationResult }) {
+        startMainNavigation: function () {
+            this.mainNavigationService = this.getSandbox().getService(MAIN_NAVIGATION_SERVICE);
+            if (!this.mainNavigationService) {
+                Oskari.log(this.getName()).warn('MainNavigationService not found, bundle is not added to navigation');
+                return;
+            }
+            this.handler = new ViewHandler(this, this.loc, this.getConfiguration());
+            this.handler.addStateListener(() => this.updateMainNavigationFlyout());
+            this.menuItem = this.createMenuItem();
+            this.mainNavigationService.addMenuItem(this.menuItem);
+        },
+        stopMainNavigation: function () {
+            if (!this.mainNavigationService) {
+                return MenuItemActivationResult.OK;
+            }
+            const result = this.mainNavigationService.removeMenuItem(this.menuItem.getMenuItemId());
+            if (result !== MenuItemActivationResult.OK) {
+                return result;
+            }
+            this.closeMainNavigationFlyout();
+            this.handler = null;
+            this.menuItem = null;
+            this.mainNavigationService = null;
+            return result;
+        },
+        createMenuItem: function () {
             const menuItem = new MenuItem({
                 bundleId: this.mediator.bundleId,
                 sortOrder: 100,
@@ -106,12 +121,14 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
                 this.mainNavigationControls = null;
                 this.onMainNavigationFlyoutClosed();
                 onClose();
+                this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
             }, { id: FLYOUT_ID });
             if (!controls) {
                 return false;
             }
             this.mainNavigationControls = controls;
             this.sandbox.postRequestByName('DisableMapKeyboardMovementRequest');
+            this.mainNavigationService.notifyLegacyFlyoutState(this, ATTACH);
             return true;
         },
         closeMainNavigationFlyout: function () {
@@ -120,6 +137,7 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             controls?.close();
             if (controls) {
                 this.onMainNavigationFlyoutClosed();
+                this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
             }
         },
         onMainNavigationFlyoutClosed: function () {
@@ -141,14 +159,12 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             this.mainNavigationControls?.update(this.getTitle(), this.getPaddedFlyoutContent());
         },
         toggleFlyout: function (visible) {
-            if (this.navigation.service) {
-                this.keepStateOnClose = !visible;
-                this.navigation.service.setActive(this.navigation.menuItem.getMenuItemId(), visible);
-                this.keepStateOnClose = false;
+            if (!this.mainNavigationService) {
                 return;
             }
-            const mode = visible ? 'attach' : 'hide';
-            this.sandbox.postRequestByName('userinterface.UpdateExtensionRequest', [this, mode]);
+            this.keepStateOnClose = !visible;
+            this.mainNavigationService.setActive(this.menuItem.getMenuItemId(), visible);
+            this.keepStateOnClose = false;
         },
         setMapSelectionMode: function (mode) {
             const stopped = !mode;
@@ -201,27 +217,6 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
                 this.tempCoords = this.tempCoords.filter(coord => coord.id !== id);
                 // TODO: add some check that we remove only own markers => id starts with prefix etc
                 this.sandbox.postRequestByName('MapModulePlugin.RemoveMarkersRequest', [id]);
-            },
-            'userinterface.ExtensionUpdatedEvent': function (event) {
-                if (this.navigation.service || event.getExtension().getName() !== this.getName()) {
-                    return;
-                }
-                const state = event.getViewState();
-                if (state === 'attach') {
-                    this.getFlyout().setContainerMaxHeight(Oskari.getSandbox().getMap().getHeight());
-                    this.sandbox.postRequestByName('DisableMapKeyboardMovementRequest');
-                } else if (state === 'close') {
-                    this.getFlyout().teardown();
-                    this.sandbox.postRequestByName('EnableMapKeyboardMovementRequest');
-                } else if (state === 'hide') {
-                    this.sandbox.postRequestByName('EnableMapKeyboardMovementRequest');
-                }
-            },
-            'MapSizeChangedEvent': function (event) {
-                if (this.navigation.service) {
-                    return;
-                }
-                this.getFlyout().setContainerMaxHeight(event.getHeight());
             }
         }
     }, {

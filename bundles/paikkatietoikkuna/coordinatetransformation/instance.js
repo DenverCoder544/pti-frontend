@@ -99,6 +99,8 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
                 sortOrder: 100,
                 name: this.getTitle(),
                 tooltip: this.getDescription(),
+                onChange: () => this.mainNavigationService?.notifyListeners(),
+                onClose: (id) => this.mainNavigationService?.setActive(id, false),
                 setActive: (isActive) => {
                     if (isActive) {
                         const opened = this.showMainNavigationFlyout(() => menuItem.onClose?.(menuItem.getMenuItemId()));

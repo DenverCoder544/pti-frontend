@@ -21,7 +21,7 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
         this.defaultConf.name = 'inspire';
         this.loc = Oskari.getMsg.bind(null, 'inspire');
         this.inspireView = null;
-        this.mainNavigationControls = null;
+        this.flyoutControls = null;
         this.mainNavigationService = null;
         this.menuItem = null;
     },
@@ -35,11 +35,11 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
             if (conf.stateful === true) {
                 sandbox.registerAsStateful(this.mediator.bundleId, this);
             }
-            this.startMainNavigation();
+            this.registerMenuItem();
             this.afterStart(sandbox);
         },
         stop: function () {
-            const result = this.stopMainNavigation();
+            const result = this.unregisterMenuItem();
             if (result !== MenuItemActivationResult.OK) {
                 return result;
             }
@@ -55,7 +55,7 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
         getTitle: function () {
             return this.loc('tile.title');
         },
-        startMainNavigation: function () {
+        registerMenuItem: function () {
             this.mainNavigationService = this.getSandbox().getService(MAIN_NAVIGATION_SERVICE);
             if (!this.mainNavigationService) {
                 Oskari.log(this.getName()).warn('MainNavigationService not found, bundle is not added to navigation');
@@ -65,7 +65,7 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
             this.menuItem = this.createMenuItem();
             this.mainNavigationService.addMenuItem(this.menuItem);
         },
-        stopMainNavigation: function () {
+        unregisterMenuItem: function () {
             if (!this.mainNavigationService) {
                 return MenuItemActivationResult.OK;
             }
@@ -73,7 +73,7 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
             if (result !== MenuItemActivationResult.OK) {
                 return result;
             }
-            this.closeMainNavigationFlyout();
+            this.closeFlyout();
             this.inspireView = null;
             this.menuItem = null;
             this.mainNavigationService = null;
@@ -89,37 +89,37 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
                 onClose: (id) => this.mainNavigationService?.setActive(id, false),
                 setActive: (isActive) => {
                     if (isActive) {
-                        const opened = this.showMainNavigationFlyout(() => menuItem.onClose?.(MENU_ITEM_ID));
+                        const opened = this.openFlyout(() => menuItem.onClose?.(MENU_ITEM_ID));
                         return opened ? MenuItemActivationResult.OK : MenuItemActivationResult.FAILED;
                     }
-                    this.closeMainNavigationFlyout();
+                    this.closeFlyout();
                     return MenuItemActivationResult.OK;
                 }
             });
             return menuItem;
         },
-        showMainNavigationFlyout: function (onClose) {
-            if (this.mainNavigationControls) {
+        openFlyout: function (onClose) {
+            if (this.flyoutControls) {
                 return true;
             }
             const controls = showFlyout(this.getTitle(), this.getPaddedFlyoutContent(), () => {
-                if (this.mainNavigationControls !== controls) {
+                if (this.flyoutControls !== controls) {
                     return;
                 }
-                this.mainNavigationControls = null;
+                this.flyoutControls = null;
                 onClose();
                 this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
             }, { id: FLYOUT_ID });
             if (!controls) {
                 return false;
             }
-            this.mainNavigationControls = controls;
+            this.flyoutControls = controls;
             this.mainNavigationService.notifyLegacyFlyoutState(this, ATTACH);
             return true;
         },
-        closeMainNavigationFlyout: function () {
-            const controls = this.mainNavigationControls;
-            this.mainNavigationControls = null;
+        closeFlyout: function () {
+            const controls = this.flyoutControls;
+            this.flyoutControls = null;
             controls?.close();
             if (controls) {
                 this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);

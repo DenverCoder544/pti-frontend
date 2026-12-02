@@ -26,7 +26,7 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
         this.sandbox = Oskari.getSandbox();
         this.handler = null;
         this.keepStateOnClose = false;
-        this.mainNavigationControls = null;
+        this.flyoutControls = null;
         this.mainNavigationService = null;
         this.menuItem = null;
     }, {
@@ -42,7 +42,7 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             if (conf.stateful === true) {
                 sandbox.registerAsStateful(this.mediator.bundleId, this);
             }
-            this.startMainNavigation();
+            this.registerMenuItem();
             this.afterStart(sandbox);
         },
         afterStart: function (sandbox) {
@@ -55,7 +55,7 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
         stop: function () {
             const sandbox = this.sandbox;
             const usingMainNavigation = !!this.mainNavigationService;
-            const result = this.stopMainNavigation();
+            const result = this.unregisterMenuItem();
             if (result !== MenuItemActivationResult.OK) {
                 return result;
             }
@@ -68,18 +68,18 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             this.sandbox = null;
             this.started = false;
         },
-        startMainNavigation: function () {
+        registerMenuItem: function () {
             this.mainNavigationService = this.getSandbox().getService(MAIN_NAVIGATION_SERVICE);
             if (!this.mainNavigationService) {
                 Oskari.log(this.getName()).warn('MainNavigationService not found, bundle is not added to navigation');
                 return;
             }
             this.handler = new ViewHandler(this, this.loc, this.getConfiguration());
-            this.handler.addStateListener(() => this.updateMainNavigationFlyout());
+            this.handler.addStateListener(() => this.updateFlyout());
             this.menuItem = this.createMenuItem();
             this.mainNavigationService.addMenuItem(this.menuItem);
         },
-        stopMainNavigation: function () {
+        unregisterMenuItem: function () {
             if (!this.mainNavigationService) {
                 return MenuItemActivationResult.OK;
             }
@@ -87,7 +87,7 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             if (result !== MenuItemActivationResult.OK) {
                 return result;
             }
-            this.closeMainNavigationFlyout();
+            this.closeFlyout();
             this.handler = null;
             this.menuItem = null;
             this.mainNavigationService = null;
@@ -103,46 +103,46 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
                 onClose: (id) => this.mainNavigationService?.setActive(id, false),
                 setActive: (isActive) => {
                     if (isActive) {
-                        const opened = this.showMainNavigationFlyout(() => menuItem.onClose?.(menuItem.getMenuItemId()));
+                        const opened = this.openFlyout(() => menuItem.onClose?.(menuItem.getMenuItemId()));
                         return opened ? MenuItemActivationResult.OK : MenuItemActivationResult.FAILED;
                     }
-                    this.closeMainNavigationFlyout();
+                    this.closeFlyout();
                     return MenuItemActivationResult.OK;
                 }
             });
             return menuItem;
         },
-        showMainNavigationFlyout: function (onClose) {
-            if (this.mainNavigationControls) {
+        openFlyout: function (onClose) {
+            if (this.flyoutControls) {
                 return true;
             }
             const controls = showFlyout(this.getTitle(), this.getPaddedFlyoutContent(), () => {
-                if (this.mainNavigationControls !== controls) {
+                if (this.flyoutControls !== controls) {
                     return;
                 }
-                this.mainNavigationControls = null;
-                this.onMainNavigationFlyoutClosed();
+                this.flyoutControls = null;
+                this.onFlyoutClosed();
                 onClose();
                 this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
             }, { id: FLYOUT_ID });
             if (!controls) {
                 return false;
             }
-            this.mainNavigationControls = controls;
+            this.flyoutControls = controls;
             this.sandbox.postRequestByName('DisableMapKeyboardMovementRequest');
             this.mainNavigationService.notifyLegacyFlyoutState(this, ATTACH);
             return true;
         },
-        closeMainNavigationFlyout: function () {
-            const controls = this.mainNavigationControls;
-            this.mainNavigationControls = null;
+        closeFlyout: function () {
+            const controls = this.flyoutControls;
+            this.flyoutControls = null;
             controls?.close();
             if (controls) {
-                this.onMainNavigationFlyoutClosed();
+                this.onFlyoutClosed();
                 this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
             }
         },
-        onMainNavigationFlyoutClosed: function () {
+        onFlyoutClosed: function () {
             if (!this.keepStateOnClose) {
                 this.handler?.onFlyoutClose();
             }
@@ -157,8 +157,8 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
                 </FlyoutPadding>
             );
         },
-        updateMainNavigationFlyout: function () {
-            this.mainNavigationControls?.update(this.getTitle(), this.getPaddedFlyoutContent());
+        updateFlyout: function () {
+            this.flyoutControls?.update(this.getTitle(), this.getPaddedFlyoutContent());
         },
         toggleFlyout: function (visible) {
             if (!this.mainNavigationService) {

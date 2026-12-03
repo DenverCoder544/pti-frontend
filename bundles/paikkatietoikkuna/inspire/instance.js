@@ -82,7 +82,7 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
         createMenuItem: function () {
             const menuItem = new MenuItem({
                 id: MENU_ITEM_ID,
-                sortOrder: 51,
+                sortOrder: 87,
                 name: this.getTitle(),
                 tooltip: this.getTitle(),
                 onChange: () => this.mainNavigationService?.notifyListeners(),

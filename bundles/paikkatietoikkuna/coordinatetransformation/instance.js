@@ -99,7 +99,6 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
                 sortOrder: 85,
                 name: this.getTitle(),
                 tooltip: this.getDescription(),
-                onChange: () => this.mainNavigationService?.notifyListeners(),
                 onClose: (id) => this.mainNavigationService?.setActive(id, false),
                 setActive: (isActive) => {
                     if (isActive) {

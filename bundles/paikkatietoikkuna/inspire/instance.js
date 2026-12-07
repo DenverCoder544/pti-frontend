@@ -85,7 +85,6 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
                 sortOrder: 87,
                 name: this.getTitle(),
                 tooltip: this.getTitle(),
-                onChange: () => this.mainNavigationService?.notifyListeners(),
                 onClose: (id) => this.mainNavigationService?.setActive(id, false),
                 setActive: (isActive) => {
                     if (isActive) {

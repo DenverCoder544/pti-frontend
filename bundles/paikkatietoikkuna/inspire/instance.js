@@ -1,27 +1,19 @@
-import React from 'react';
-import { styled } from 'styled-components';
-import { showFlyout } from 'oskari-ui/components/window';
 import { InspireView } from './view/InspireView';
 import { MenuItem } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItem';
+import { MenuItemFlyout } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItemFlyout';
 import { MenuItemActivationResult } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItemActivationResult';
 
 const MENU_ITEM_ID = 'inspire-item';
 const FLYOUT_ID = 'Inspire';
+const FLYOUT_MAX_WIDTH = '44em';
 const MAIN_NAVIGATION_SERVICE = 'Oskari.mapframework.bundle.mainnavigation.service.MainNavigationService';
-const ATTACH = 'attach';
-const CLOSE = 'close';
-const FlyoutPadding = styled('div')`
-    margin: 0;
-    padding: 1.5em 1.5em 1.5em 1.75em;
-    max-width: 44em;
-`;
 
 Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
     function () {
         this.defaultConf.name = 'inspire';
         this.loc = Oskari.getMsg.bind(null, 'inspire');
         this.inspireView = null;
-        this.flyoutControls = null;
+        this.flyout = null;
         this.mainNavigationService = null;
         this.menuItem = null;
     },
@@ -62,6 +54,13 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
                 return;
             }
             this.inspireView = new InspireView(this);
+            this.flyout = new MenuItemFlyout({
+                extension: this,
+                service: this.mainNavigationService,
+                id: FLYOUT_ID,
+                maxWidth: FLYOUT_MAX_WIDTH,
+                onClose: () => this.menuItem?.onClose?.()
+            });
             this.menuItem = this.createMenuItem();
             this.mainNavigationService.addMenuItem(this.menuItem);
         },
@@ -73,62 +72,23 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
             if (result !== MenuItemActivationResult.OK) {
                 return result;
             }
-            this.closeFlyout();
+            this.flyout.close();
+            this.flyout = null;
             this.inspireView = null;
             this.menuItem = null;
             this.mainNavigationService = null;
             return result;
         },
         createMenuItem: function () {
-            const menuItem = new MenuItem({
+            return new MenuItem({
                 id: MENU_ITEM_ID,
                 sortOrder: 87,
                 name: this.getTitle(),
                 tooltip: this.getTitle(),
-                setActive: (isActive) => {
-                    if (isActive) {
-                        const opened = this.openFlyout(() => menuItem.onClose?.());
-                        return opened ? MenuItemActivationResult.OK : MenuItemActivationResult.FAILED;
-                    }
-                    this.closeFlyout();
-                    return MenuItemActivationResult.OK;
-                }
+                setActive: (isActive) => isActive
+                    ? this.flyout.open(this.getTitle(), this.inspireView.getContent())
+                    : this.flyout.close()
             });
-            return menuItem;
-        },
-        openFlyout: function (onClose) {
-            if (this.flyoutControls) {
-                return true;
-            }
-            const controls = showFlyout(this.getTitle(), this.getPaddedFlyoutContent(), () => {
-                if (this.flyoutControls !== controls) {
-                    return;
-                }
-                this.flyoutControls = null;
-                onClose();
-                this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
-            }, { id: FLYOUT_ID });
-            if (!controls) {
-                return false;
-            }
-            this.flyoutControls = controls;
-            this.mainNavigationService.notifyLegacyFlyoutState(this, ATTACH);
-            return true;
-        },
-        closeFlyout: function () {
-            const controls = this.flyoutControls;
-            this.flyoutControls = null;
-            controls?.close();
-            if (controls) {
-                this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
-            }
-        },
-        getPaddedFlyoutContent: function () {
-            return (
-                <FlyoutPadding>
-                    {this.inspireView.getContent()}
-                </FlyoutPadding>
-            );
         }
     },
     {

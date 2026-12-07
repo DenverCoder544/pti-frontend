@@ -1,21 +1,14 @@
 import React from 'react';
-import { showFlyout } from 'oskari-ui/components/window';
-import { styled } from 'styled-components';
 import { MAP, ID_PREFIX } from './constants';
 import { coordinateToMarker } from './helper';
 import { ViewHandler } from './handler/ViewHandler';
 import { FlyoutView } from './view/FlyoutContent';
 import { MenuItem } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItem';
+import { MenuItemFlyout } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItemFlyout';
 import { MenuItemActivationResult } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItemActivationResult';
 
 const FLYOUT_ID = 'CoordinateTransformation';
 const MAIN_NAVIGATION_SERVICE = 'Oskari.mapframework.bundle.mainnavigation.service.MainNavigationService';
-const ATTACH = 'attach';
-const CLOSE = 'close';
-const FlyoutPadding = styled('div')`
-    margin: 0;
-    padding: 1.5em 1.5em 1.5em 1.75em;
-`;
 
 Oskari.clazz.define('Oskari.coordinatetransformation.instance',
     function () {
@@ -26,7 +19,7 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
         this.sandbox = Oskari.getSandbox();
         this.handler = null;
         this.keepStateOnClose = false;
-        this.flyoutControls = null;
+        this.flyout = null;
         this.mainNavigationService = null;
         this.menuItem = null;
     }, {
@@ -76,6 +69,12 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             }
             this.handler = new ViewHandler(this, this.loc, this.getConfiguration());
             this.handler.addStateListener(() => this.updateFlyout());
+            this.flyout = new MenuItemFlyout({
+                extension: this,
+                service: this.mainNavigationService,
+                id: FLYOUT_ID,
+                onClose: () => this.menuItem?.onClose?.()
+            });
             this.menuItem = this.createMenuItem();
             this.mainNavigationService.addMenuItem(this.menuItem);
         },
@@ -87,58 +86,36 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             if (result !== MenuItemActivationResult.OK) {
                 return result;
             }
-            this.closeFlyout();
+            this.flyout.close();
+            this.flyout = null;
             this.handler = null;
             this.menuItem = null;
             this.mainNavigationService = null;
             return result;
         },
         createMenuItem: function () {
-            const menuItem = new MenuItem({
+            return new MenuItem({
                 bundleId: this.mediator.bundleId,
                 sortOrder: 85,
                 name: this.getTitle(),
                 tooltip: this.getDescription(),
                 setActive: (isActive) => {
-                    if (isActive) {
-                        const opened = this.openFlyout(() => menuItem.onClose?.());
-                        return opened ? MenuItemActivationResult.OK : MenuItemActivationResult.FAILED;
+                    if (!isActive) {
+                        const result = this.flyout.close();
+                        this.onFlyoutClosed();
+                        return result;
                     }
-                    this.closeFlyout();
-                    return MenuItemActivationResult.OK;
+                    const result = this.flyout.open(this.getTitle(), (
+                        <FlyoutView
+                            state={this.handler.getState()}
+                            controller={this.handler.getController()}/>
+                    ));
+                    if (result === MenuItemActivationResult.OK) {
+                        this.sandbox.postRequestByName('DisableMapKeyboardMovementRequest');
+                    }
+                    return result;
                 }
             });
-            return menuItem;
-        },
-        openFlyout: function (onClose) {
-            if (this.flyoutControls) {
-                return true;
-            }
-            const controls = showFlyout(this.getTitle(), this.getPaddedFlyoutContent(), () => {
-                if (this.flyoutControls !== controls) {
-                    return;
-                }
-                this.flyoutControls = null;
-                this.onFlyoutClosed();
-                onClose();
-                this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
-            }, { id: FLYOUT_ID });
-            if (!controls) {
-                return false;
-            }
-            this.flyoutControls = controls;
-            this.sandbox.postRequestByName('DisableMapKeyboardMovementRequest');
-            this.mainNavigationService.notifyLegacyFlyoutState(this, ATTACH);
-            return true;
-        },
-        closeFlyout: function () {
-            const controls = this.flyoutControls;
-            this.flyoutControls = null;
-            controls?.close();
-            if (controls) {
-                this.onFlyoutClosed();
-                this.mainNavigationService.notifyLegacyFlyoutState(this, CLOSE);
-            }
         },
         onFlyoutClosed: function () {
             if (!this.keepStateOnClose) {
@@ -146,17 +123,12 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             }
             this.sandbox.postRequestByName('EnableMapKeyboardMovementRequest');
         },
-        getPaddedFlyoutContent: function () {
-            return (
-                <FlyoutPadding>
-                    <FlyoutView
-                        state={this.handler.getState()}
-                        controller={this.handler.getController()}/>
-                </FlyoutPadding>
-            );
-        },
         updateFlyout: function () {
-            this.flyoutControls?.update(this.getTitle(), this.getPaddedFlyoutContent());
+            this.flyout?.update(this.getTitle(), (
+                <FlyoutView
+                    state={this.handler.getState()}
+                    controller={this.handler.getController()}/>
+            ));
         },
         toggleFlyout: function (visible) {
             if (!this.mainNavigationService) {

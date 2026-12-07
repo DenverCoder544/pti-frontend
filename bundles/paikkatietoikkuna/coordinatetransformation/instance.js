@@ -7,7 +7,6 @@ import { MenuItem } from 'oskari-frontend/bundles/framework/mainnavigation/compo
 import { MenuItemFlyout } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItemFlyout';
 import { MenuItemActivationResult } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItemActivationResult';
 
-const FLYOUT_ID = 'CoordinateTransformation';
 const MAIN_NAVIGATION_SERVICE = 'Oskari.mapframework.bundle.mainnavigation.service.MainNavigationService';
 
 Oskari.clazz.define('Oskari.coordinatetransformation.instance',
@@ -72,7 +71,7 @@ Oskari.clazz.define('Oskari.coordinatetransformation.instance',
             this.flyout = new MenuItemFlyout({
                 extension: this,
                 service: this.mainNavigationService,
-                id: FLYOUT_ID,
+                id: this.mediator.bundleId,
                 onClose: () => this.menuItem?.onClose?.()
             });
             this.menuItem = this.createMenuItem();

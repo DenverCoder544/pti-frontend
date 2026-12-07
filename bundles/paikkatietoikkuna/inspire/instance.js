@@ -4,7 +4,6 @@ import { MenuItemFlyout } from 'oskari-frontend/bundles/framework/mainnavigation
 import { MenuItemActivationResult } from 'oskari-frontend/bundles/framework/mainnavigation/component/MenuItemActivationResult';
 
 const MENU_ITEM_ID = 'inspire-item';
-const FLYOUT_ID = 'Inspire';
 const FLYOUT_MAX_WIDTH = '44em';
 const MAIN_NAVIGATION_SERVICE = 'Oskari.mapframework.bundle.mainnavigation.service.MainNavigationService';
 
@@ -57,7 +56,7 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
             this.flyout = new MenuItemFlyout({
                 extension: this,
                 service: this.mainNavigationService,
-                id: FLYOUT_ID,
+                id: this.mediator.bundleId,
                 maxWidth: FLYOUT_MAX_WIDTH,
                 onClose: () => this.menuItem?.onClose?.()
             });

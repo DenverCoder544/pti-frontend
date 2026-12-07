@@ -85,10 +85,9 @@ Oskari.clazz.define('Oskari.mapframework.bundle.inspire.instance',
                 sortOrder: 87,
                 name: this.getTitle(),
                 tooltip: this.getTitle(),
-                onClose: (id) => this.mainNavigationService?.setActive(id, false),
                 setActive: (isActive) => {
                     if (isActive) {
-                        const opened = this.openFlyout(() => menuItem.onClose?.(MENU_ITEM_ID));
+                        const opened = this.openFlyout(() => menuItem.onClose?.());
                         return opened ? MenuItemActivationResult.OK : MenuItemActivationResult.FAILED;
                     }
                     this.closeFlyout();
